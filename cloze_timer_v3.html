@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ClozeMaster: Cloud Version</title>
+    <style>
+        /* --- 기본 스타일 --- */
+        body { margin: 0; padding: 0; background-color: #f8fafc; font-family: 'Pretendard', sans-serif; color: #334155; display: flex; flex-direction: column; height: 100vh; }
+        
+        /* --- 헤더 --- */
+        header { background: #2563eb; color: white; padding: 15px 20px; display: flex; justify-content: space-between; align-items: center; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.1); }
+        h1 { margin: 0; font-size: 1.2rem; }
+
+        /* --- 탭 메뉴 --- */
+        .tabs { display: flex; background: white; border-bottom: 1px solid #e2e8f0; }
+        .tab { flex: 1; padding: 15px; border: none; background: transparent; font-weight: bold; color: #64748b; cursor: pointer; border-bottom: 3px solid transparent; }
+        .tab.active { color: #2563eb; border-bottom-color: #2563eb; }
+
+        /* --- 클라우드 버튼 영역 --- */
+        .cloud-bar {
+            background: #eff6ff; padding: 10px; display: flex; justify-content: flex-end; gap: 10px; border-bottom: 1px solid #dbeafe;
+        }
+        .cloud-btn {
+            background: white; border: 1px solid #bfdbfe; color: #2563eb; padding: 6px 12px; border-radius: 6px; font-size: 0.85rem; font-weight: bold; cursor: pointer; display: flex; align-items: center; gap: 5px; transition: 0.2s;
+        }
+        .cloud-btn:hover { background: #dbeafe; }
+        .cloud-btn.save { color: #059669; border-color: #a7f3d0; }
+        .cloud-btn.load { color: #d97706; border-color: #fde68a; }
+
+        /* --- 메인 컨텐츠 --- */
+        main { flex: 1; overflow-y: auto; padding: 20px; }
+        .screen { display: none; height: 100%; flex-direction: column; }
+        .screen.active { display: flex; }
+
+        /* --- 리스트 & 에디터 스타일 --- */
+        .note-list { list-style: none; padding: 0; margin: 0; }
+        .note-item { background: white; padding: 15px; border-radius: 8px; margin-bottom: 10px; box-shadow: 0 1px 3px rgba(0,0,0,0.05); display: flex; justify-content: space-between; align-items: center; cursor: pointer; }
+        .btn-delete { background: #fee2e2; color: #ef4444; border: none; padding: 5px 10px; border-radius: 4px; cursor: pointer; }
+        
+        .editor-container { display: flex; flex-direction: column; height: 100%; gap: 15px; }
+        input.title-input, textarea.content-input { padding: 12px; border: 1px solid #cbd5e1; border-radius: 8px; outline: none; font-size: 1rem; }
+        textarea.content-input { flex: 1; resize: none; line-height: 1.6; }
+        .btn-save { background: #2563eb; color: white; border: none; padding: 15px; border-radius: 8px; font-weight: bold; cursor: pointer; }
+
+        /* --- 학습 화면 --- */
+        .study-controls { display: flex; justify-content: space-between; margin-bottom: 15px; align-items: center; }
+        .timer-group { display: flex; align-items: center; gap: 10px; }
+        .timer-display { font-family: monospace; font-size: 1.5rem; font-weight: bold; background: #f1f5f9; padding: 5px 10px; border-radius: 6px; }
+        .study-content { background: white; padding: 30px; border-radius: 12px; line-height: 2.2; font-size: 1.15rem; min-height: 300px; white-space: pre-wrap; }
+        
+        .cloze-box { display: inline-block; background-color: #1e293b; color: transparent; padding: 0 6px; border-radius: 4px; cursor: pointer; min-width: 30px; border-bottom: 2px solid #cbd5e1; margin: 0 2px; }
+        .cloze-box.revealed { background-color: #dcfce7; color: #166534; font-weight: bold; border-bottom: 2px solid #166534; }
+        
+        /* 로딩 오버레이 */
+        #loading { display: none; position: fixed; top:0; left:0; width:100%; height:100%; background:rgba(255,255,255,0.8); z-index:99; justify-content:center; align-items:center; flex-direction:column; }
+        .spinner { width: 40px; height: 40px; border: 4px solid #e2e8f0; border-top: 4px solid #2563eb; border-radius: 50%; animation: spin 1s linear infinite; margin-bottom: 10px;}
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+    </style>
+</head>
+<body>
+
+    <div id="loading">
+        <div class="spinner"></div>
+        <div id="loading-text" style="font-weight:bold; color:#2563eb;">처리중...</div>
+    </div>
+
+    <header>
+        <h1>☁️ ClozeMaster Cloud</h1>
+    </header>
+
+    <div class="tabs">
+        <button class="tab active" onclick="goHome()">📂 내 노트</button>
+        <button class="tab" onclick="goNew()">➕ 새 노트</button>
+    </div>
+
+    <div class="cloud-bar">
+        <button class="cloud-btn load" onclick="loadFromCloud()">📥 구글 불러오기</button>
+        <button class="cloud-btn save" onclick="saveToCloud()">☁️ 구글 저장하기</button>
+    </div>
+
+    <main>
+        <section id="list-screen" class="screen active">
+            <ul class="note-list" id="note-list"></ul>
+            <div id="empty-msg" style="text-align:center; color:#94a3b8; margin-top:50px;">노트가 없습니다.<br>새로 만들거나 구글에서 불러오세요.</div>
+        </section>
+
+        <section id="editor-screen" class="screen">
+            <div class="editor-container">
+                <input type="text" id="edit-title" class="title-input" placeholder="제목">
+                <textarea id="edit-content" class="content-input" placeholder="내용을 입력하세요. 외울 부분은 [단어] 처럼 묶어주세요."></textarea>
+                <button class="btn-save" onclick="saveNote()">로컬에 저장</button>
+            </div>
+        </section>
+
+        <section id="study-screen" class="screen">
+            <div class="study-controls">
+                <button onclick="goHome()" style="padding:8px; cursor:pointer;">⬅ 나가기</button>
+                <div class="timer-group">
+                    <select id="timer-select" onchange="setTimer(this.value)" style="padding:5px;">
+                        <option value="0">제한 없음</option>
+                        <option value="10">10초</option>
+                        <option value="30">30초</option>
+                        <option value="60">1분</option>
+                    </select>
+                    <div id="timer-display" class="timer-display">00:00</div>
+                </div>
+            </div>
+            <div id="study-board" class="study-content"></div>
+        </section>
+    </main>
+
+    <script>
+        // ★★★ 여기에 복사한 웹 앱 URL을 붙여넣으세요 ★★★
+        const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbz7LNkrA5-360_ed9ydeIeuy4Wm1rzzJCYHhhhCh4Ss_229zF-YWozODWBvYnW9bqlDcw/exec"; 
+        
+        let notes = JSON.parse(localStorage.getItem('clozeNotes')) || [];
+        let timerInterval = null;
+
+        // --- 초기화 ---
+        renderList();
+
+        // --- 네비게이션 ---
+        function showScreen(id) {
+            stopTimer();
+            document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+            document.getElementById(id).classList.add('active');
+            
+            const tabs = document.querySelectorAll('.tab');
+            if(id === 'list-screen') { tabs[0].classList.add('active'); tabs[1].classList.remove('active'); }
+            else if (id === 'editor-screen') { tabs[0].classList.remove('active'); tabs[1].classList.add('active'); }
+            else { tabs[0].classList.remove('active'); tabs[1].classList.remove('active'); }
+        }
+
+        function goHome() { renderList(); showScreen('list-screen'); }
+        function goNew() {
+            document.getElementById('edit-title').value = '';
+            document.getElementById('edit-content').value = '';
+            showScreen('editor-screen');
+        }
+
+        // --- 로컬 저장/삭제 ---
+        function saveNote() {
+            const title = document.getElementById('edit-title').value.trim();
+            const content = document.getElementById('edit-content').value.trim();
+            if (!title || !content) return alert("내용을 입력하세요.");
+
+            notes.push({ id: Date.now(), title, content });
+            localStorage.setItem('clozeNotes', JSON.stringify(notes));
+            alert("기기(로컬)에 저장되었습니다!");
+            goHome();
+        }
+
+        function deleteNote(e, id) {
+            e.stopPropagation();
+            if(confirm("삭제하시겠습니까?")) {
+                notes = notes.filter(n => n.id !== id);
+                localStorage.setItem('clozeNotes', JSON.stringify(notes));
+                renderList();
+            }
+        }
+
+        function renderList() {
+            const listEl = document.getElementById('note-list');
+            listEl.innerHTML = '';
+            document.getElementById('empty-msg').style.display = notes.length ? 'none' : 'block';
+            
+            [...notes].reverse().forEach(note => {
+                const li = document.createElement('li');
+                li.className = 'note-item';
+                li.onclick = () => startStudy(note.id);
+                li.innerHTML = `<strong>${note.title}</strong><button class="btn-delete" onclick="deleteNote(event, ${note.id})">삭제</button>`;
+                listEl.appendChild(li);
+            });
+        }
+
+        // --- ★ 구글 스프레드시트 연동 (AJAX) ---
+        function showLoading(msg) {
+            document.getElementById('loading-text').innerText = msg;
+            document.getElementById('loading').style.display = 'flex';
+        }
+        function hideLoading() {
+            document.getElementById('loading').style.display = 'none';
+        }
+
+        function saveToCloud() {
+            if (SCRIPT_URL.includes("여기에")) return alert("코드를 수정해서 SCRIPT_URL에 구글 웹앱 주소를 넣어야 합니다.");
+            if (!confirm("현재 리스트를 구글 시트에 저장(덮어쓰기) 하시겠습니까?")) return;
+
+            showLoading("구글 시트에 저장 중...");
+            
+            // fetch using 'no-cors' mode is tricky with GAS POST, 
+            // so we use 'text/plain' to avoid preflight issues in simple GAS apps
+            fetch(SCRIPT_URL, {
+                method: 'POST',
+                body: JSON.stringify(notes)
+            })
+            .then(res => res.json())
+            .then(data => {
+                hideLoading();
+                if(data.result === 'success') alert("✅ 구글 시트에 안전하게 저장되었습니다.");
+                else alert("저장 중 오류가 발생했습니다.");
+            })
+            .catch(err => {
+                hideLoading();
+                console.error(err);
+                alert("저장 실패! 인터넷 연결이나 URL을 확인하세요.");
+            });
+        }
+
+        function loadFromCloud() {
+            if (SCRIPT_URL.includes("여기에")) return alert("코드를 수정해서 SCRIPT_URL에 구글 웹앱 주소를 넣어야 합니다.");
+            if (!confirm("구글 시트에서 데이터를 불러오시겠습니까?\n(현재 기기의 데이터와 합쳐집니다)")) return;
+
+            showLoading("구글 시트에서 불러오는 중...");
+
+            fetch(SCRIPT_URL)
+            .then(res => res.json())
+            .then(data => {
+                // 기존 데이터와 병합 (ID 중복 제거)
+                const existingIds = new Set(notes.map(n => n.id));
+                let count = 0;
+                data.forEach(item => {
+                    // 숫자형 ID로 변환하여 비교
+                    if (!existingIds.has(Number(item.id))) {
+                        notes.push({
+                            id: Number(item.id),
+                            title: item.title,
+                            content: item.content
+                        });
+                        count++;
+                    }
+                });
+                
+                localStorage.setItem('clozeNotes', JSON.stringify(notes));
+                hideLoading();
+                alert(`✅ ${count}개의 새로운 노트를 불러왔습니다.`);
+                renderList();
+            })
+            .catch(err => {
+                hideLoading();
+                console.error(err);
+                alert("불러오기 실패! 인터넷 연결이나 URL을 확인하세요.");
+            });
+        }
+
+        // --- 학습 & 타이머 기능 ---
+        function startStudy(id) {
+            const note = notes.find(n => n.id === id);
+            if (!note) return;
+            
+            const processed = note.content
+                .replace(/</g, "&lt;").replace(/>/g, "&gt;")
+                .replace(/\[(.*?)\]/g, (m, p1) => `<span class="cloze-box" onclick="this.classList.toggle('revealed')">${p1}</span>`)
+                .replace(/\n/g, '<br>');
+
+            document.getElementById('study-board').innerHTML = processed;
+            document.getElementById('timer-select').value = "0";
+            setTimer(0);
+            showScreen('study-screen');
+        }
+
+        function setTimer(sec) {
+            stopTimer();
+            let remain = parseInt(sec);
+            const display = document.getElementById('timer-display');
+            
+            if(remain === 0) { display.innerText = "00:00"; return; }
+            
+            display.innerText = formatTime(remain);
+            timerInterval = setInterval(() => {
+                remain--;
+                display.innerText = formatTime(remain);
+                if(remain <= 0) {
+                    stopTimer();
+                    alert("⏰ 시간 종료!");
+                    document.querySelectorAll('.cloze-box').forEach(b => b.classList.add('revealed'));
+                }
+            }, 1000);
+        }
+
+        function stopTimer() { if(timerInterval) clearInterval(timerInterval); }
+        function formatTime(s) { return `${String(Math.floor(s/60)).padStart(2,'0')}:${String(s%60).padStart(2,'0')}`; }
+
+    </script>
+</body>
+</html>
